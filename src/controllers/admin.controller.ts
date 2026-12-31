@@ -148,16 +148,23 @@ export const getSkillVerifications = asyncHandler(
     const limit = parseInt(req.query.limit as string) || 20;
     const from = (page - 1) * limit;
     const to = from + limit - 1;
-    const status = (req.query.status as string) || VerificationStatus.PENDING;
+    const status = String(req.query.status || VerificationStatus.PENDING).toUpperCase();
+
+    if (!Object.values(VerificationStatus).includes(status as VerificationStatus)) {
+      throw ApiError.badRequest('Invalid verification status');
+    }
 
     const { data: verifications, count, error } = await supabase
       .from('skill_verifications')
-      .select('*, worker:workers!worker_id(name, email, phone), reviewer:admins!reviewed_by(name)', { count: 'exact' })
+      .select(
+        '*, worker:workers!worker_id(id, name, email, phone, profile_image, address, experience, skills, verification_status, verification_video_url, cooperative_member, created_at), reviewer:admins!reviewed_by(name)',
+        { count: 'exact' }
+      )
       .eq('verification_status', status)
       .order('created_at', { ascending: false })
       .range(from, to);
 
-    if (error) throw new ApiError(500, 'Failed to fetch verifications');
+    if (error) throw new ApiError(500, 'Failed to fetch verifications: ' + error.message);
 
     res.json(ApiResponse.paginated(verifications, count || 0, page, limit));
   }
@@ -168,7 +175,12 @@ export const getSkillVerifications = asyncHandler(
  */
 export const reviewSkillVerification = asyncHandler(
   async (req: Request, res: Response) => {
-    const { verificationStatus, reviewerComments } = req.body;
+    const verificationStatus = String(req.body.verificationStatus || '').toUpperCase();
+    const { reviewerComments } = req.body;
+
+    if (!Object.values(VerificationStatus).includes(verificationStatus as VerificationStatus)) {
+      throw ApiError.badRequest('Invalid verification status');
+    }
 
     const { data: verification, error } = await supabase
       .from('skill_verifications')
@@ -183,11 +195,14 @@ export const reviewSkillVerification = asyncHandler(
 
     if (error || !verification) throw ApiError.notFound('Verification not found');
 
-    // If approved, update worker's overall verification status
-    if (verificationStatus === VerificationStatus.APPROVED) {
+    // Sync worker's overall verification status on approve or reject
+    if (
+      verificationStatus === VerificationStatus.APPROVED ||
+      verificationStatus === VerificationStatus.REJECTED
+    ) {
       await supabase
         .from('workers')
-        .update({ verification_status: VerificationStatus.APPROVED })
+        .update({ verification_status: verificationStatus })
         .eq('id', verification.worker_id);
     }
 
@@ -345,7 +360,7 @@ export const getPlatformStats = asyncHandler(
       getCount('bookings', { col: 'status', val: BookingStatus.COMPLETED }),
       getCount('bookings', { col: 'status', val: BookingStatus.PENDING }),
       getCount('disputes', { col: 'status', val: DisputeStatus.OPEN }),
-      getCount('worker_profiles', { col: 'verification_status', val: VerificationStatus.APPROVED }),
+      getCount('workers', { col: 'verification_status', val: VerificationStatus.APPROVED }),
       getCount('skill_verifications', { col: 'verification_status', val: VerificationStatus.PENDING }),
     ]);
 
