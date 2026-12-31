@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { User, Lock, Globe, Sliders, Server, Users, CheckCircle2, AlertCircle, Save } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import apiClient from '../../../api/client';
@@ -47,6 +48,7 @@ interface AdminAccount {
 }
 
 export default function SettingsTab() {
+  const { t } = useTranslation();
   const { user, updateUser } = useAuth();
   const [settings, setSettings] = useState<AdminSettingsData | null>(null);
   const [admins, setAdmins] = useState<AdminAccount[]>([]);
@@ -175,7 +177,7 @@ export default function SettingsTab() {
     <div>
       <div className="admin-page-header">
         <div className="admin-page-title">
-          <h1>Settings</h1>
+          <h1>{t('newlyAdded.settings')}</h1>
           <p>Manage your admin account, security, language, and view live platform configuration.</p>
         </div>
       </div>
