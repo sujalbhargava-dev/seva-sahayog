@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { User, Lock, Globe, Sliders, Server, Users, CheckCircle2, AlertCircle, Save } from 'lucide-react';
+import { User, Lock, Globe, Sliders, Server, Users, CheckCircle2, AlertCircle, Save, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import apiClient from '../../../api/client';
 import LanguagePicker from '../../../components/LanguagePicker';
@@ -33,10 +33,30 @@ interface AdminSettingsData {
   };
   integrations: {
     supabaseConfigured: boolean;
+    supabaseMissing?: string[];
     imagekitConfigured: boolean;
+    imagekitUploadReady?: boolean;
+    imagekitMissing?: string[];
     razorpayConfigured: boolean;
+    razorpayMissing?: string[];
     aiServiceUrl: string;
+    aiServiceIsLocal?: boolean;
   };
+}
+
+interface IntegrationCheckResult {
+  status: 'ok' | 'error' | 'unconfigured' | 'partial';
+  message: string;
+  latencyMs?: number;
+  missing?: string[];
+}
+
+interface IntegrationChecks {
+  checkedAt: string;
+  supabase: IntegrationCheckResult;
+  imagekit: IntegrationCheckResult;
+  razorpay: IntegrationCheckResult;
+  aiService: IntegrationCheckResult;
 }
 
 interface AdminAccount {
@@ -67,6 +87,11 @@ export default function SettingsTab() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordMsg, setPasswordMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Live integration checks
+  const [checks, setChecks] = useState<IntegrationChecks | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState('');
 
   useEffect(() => {
     fetchData();
@@ -150,6 +175,45 @@ export default function SettingsTab() {
     } finally {
       setPasswordSaving(false);
     }
+  };
+
+  const handleTestIntegrations = async () => {
+    setChecking(true);
+    setCheckError('');
+    try {
+      const res = await apiClient.get('/admin/integrations/check');
+      if (res.data?.data) {
+        setChecks(res.data.data);
+      }
+    } catch (err: any) {
+      setCheckError(err.response?.data?.message || 'Failed to run integration checks.');
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const renderCheckPill = (check: IntegrationCheckResult | undefined, fallbackConfigured: boolean, fallbackLabel?: string) => {
+    if (!check) {
+      return (
+        <span className={`status-pill ${fallbackConfigured ? 'status-approved' : fallbackLabel === 'Partial' ? 'status-pending' : 'status-rejected'}`}>
+          {fallbackLabel || (fallbackConfigured ? 'Configured' : 'Missing')}
+        </span>
+      );
+    }
+    if (check.status === 'ok') {
+      return (
+        <span className="status-pill status-approved">
+          Connected{typeof check.latencyMs === 'number' ? ` (${check.latencyMs}ms)` : ''}
+        </span>
+      );
+    }
+    if (check.status === 'partial') {
+      return <span className="status-pill status-pending">Partial</span>;
+    }
+    if (check.status === 'unconfigured') {
+      return <span className="status-pill status-rejected">Not Configured</span>;
+    }
+    return <span className="status-pill status-rejected">Error</span>;
   };
 
   const renderFeedback = (msg: { type: 'success' | 'error'; text: string } | null) => {
@@ -309,15 +373,33 @@ export default function SettingsTab() {
 
           {/* Integrations Status */}
           <section className="admin-settings-card">
-            <div className="admin-settings-card-header">
-              <div className="admin-settings-icon" style={{ background: '#F5F3FF', color: '#7C3AED' }}>
-                <Server size={18} />
+            <div className="admin-settings-card-header" style={{ justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div className="admin-settings-icon" style={{ background: '#F5F3FF', color: '#7C3AED' }}>
+                  <Server size={18} />
+                </div>
+                <div>
+                  <h3>Integrations</h3>
+                  <p>Configuration and live connectivity status.</p>
+                </div>
               </div>
-              <div>
-                <h3>Integrations</h3>
-                <p>Runtime service configuration status (read-only).</p>
-              </div>
+              <button
+                type="button"
+                className="action-btn btn-reject"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
+                onClick={handleTestIntegrations}
+                disabled={checking}
+              >
+                <RefreshCw size={13} />
+                {checking ? 'Testing...' : 'Test Connections'}
+              </button>
             </div>
+            {checkError && (
+              <div className="admin-settings-alert error" style={{ marginBottom: '12px' }}>
+                <AlertCircle size={15} />
+                <span>{checkError}</span>
+              </div>
+            )}
             {settings && (
               <div className="admin-kv-list">
                 <div className="admin-kv-row">
@@ -326,28 +408,84 @@ export default function SettingsTab() {
                     {settings.platform.environment}
                   </span>
                 </div>
-                <div className="admin-kv-row">
-                  <span>Supabase Database</span>
-                  <span className={`status-pill ${settings.integrations.supabaseConfigured ? 'status-approved' : 'status-rejected'}`}>
-                    {settings.integrations.supabaseConfigured ? 'Configured' : 'Missing'}
-                  </span>
+
+                <div className="admin-kv-row-block">
+                  <div className="admin-kv-row-top">
+                    <span>Supabase Database</span>
+                    {renderCheckPill(checks?.supabase, settings.integrations.supabaseConfigured)}
+                  </div>
+                  {(checks?.supabase?.message || (settings.integrations.supabaseMissing?.length ?? 0) > 0) && (
+                    <div className="admin-kv-detail">
+                      {checks?.supabase?.message}
+                      {(settings.integrations.supabaseMissing?.length ?? 0) > 0 && (
+                        <span> (Missing: {settings.integrations.supabaseMissing!.join(', ')})</span>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <div className="admin-kv-row">
-                  <span>ImageKit Storage</span>
-                  <span className={`status-pill ${settings.integrations.imagekitConfigured ? 'status-approved' : 'status-rejected'}`}>
-                    {settings.integrations.imagekitConfigured ? 'Configured' : 'Missing'}
-                  </span>
+
+                <div className="admin-kv-row-block">
+                  <div className="admin-kv-row-top">
+                    <span>ImageKit Storage</span>
+                    {renderCheckPill(
+                      checks?.imagekit,
+                      settings.integrations.imagekitConfigured,
+                      settings.integrations.imagekitConfigured
+                        ? 'Configured'
+                        : settings.integrations.imagekitUploadReady
+                          ? 'Partial'
+                          : 'Missing'
+                    )}
+                  </div>
+                  {(checks?.imagekit?.message || (settings.integrations.imagekitMissing?.length ?? 0) > 0) && (
+                    <div className="admin-kv-detail">
+                      {checks?.imagekit?.message ||
+                        (settings.integrations.imagekitUploadReady
+                          ? 'Private key is set, optional keys missing'
+                          : 'Not configured on server')}
+                      {(settings.integrations.imagekitMissing?.length ?? 0) > 0 && (
+                        <span> — Missing: {settings.integrations.imagekitMissing!.join(', ')}</span>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <div className="admin-kv-row">
-                  <span>Razorpay Payments</span>
-                  <span className={`status-pill ${settings.integrations.razorpayConfigured ? 'status-approved' : 'status-rejected'}`}>
-                    {settings.integrations.razorpayConfigured ? 'Configured' : 'Missing'}
-                  </span>
+
+                <div className="admin-kv-row-block">
+                  <div className="admin-kv-row-top">
+                    <span>Razorpay Payments</span>
+                    {renderCheckPill(checks?.razorpay, settings.integrations.razorpayConfigured)}
+                  </div>
+                  {(checks?.razorpay?.message || (settings.integrations.razorpayMissing?.length ?? 0) > 0) && (
+                    <div className="admin-kv-detail">
+                      {checks?.razorpay?.message}
+                      {(settings.integrations.razorpayMissing?.length ?? 0) > 0 && (
+                        <span> (Missing: {settings.integrations.razorpayMissing!.join(', ')})</span>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <div className="admin-kv-row">
-                  <span>AI Service URL</span>
-                  <span className="admin-kv-value">{settings.integrations.aiServiceUrl || 'Not set'}</span>
+
+                <div className="admin-kv-row-block">
+                  <div className="admin-kv-row-top">
+                    <span>AI Service URL</span>
+                    {checks?.aiService ? (
+                      renderCheckPill(checks.aiService, false)
+                    ) : (
+                      <span className="admin-kv-value">{settings.integrations.aiServiceUrl || 'Not set'}</span>
+                    )}
+                  </div>
+                  {(checks?.aiService?.message || (settings.platform.environment === 'production' && settings.integrations.aiServiceIsLocal)) && (
+                    <div className="admin-kv-detail">
+                      {checks?.aiService?.message || 'Using default localhost URL — set AI_SERVICE_URL on server'}
+                    </div>
+                  )}
                 </div>
+
+                {checks?.checkedAt && (
+                  <p className="admin-settings-meta" style={{ marginTop: '10px' }}>
+                    Last tested {new Date(checks.checkedAt).toLocaleTimeString()}
+                  </p>
+                )}
               </div>
             )}
           </section>

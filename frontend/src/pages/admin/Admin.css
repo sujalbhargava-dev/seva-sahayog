@@ -898,6 +898,30 @@
   border-bottom: none;
 }
 
+.admin-kv-row-block {
+  padding: 10px 0;
+  border-bottom: 1px solid #F3F4F6;
+}
+
+.admin-kv-row-block:last-child {
+  border-bottom: none;
+}
+
+.admin-kv-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #374151;
+}
+
+.admin-kv-detail {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #6B7280;
+  line-height: 1.4;
+}
+
 .admin-kv-value {
   font-size: 12px;
   color: #6B7280;

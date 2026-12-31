@@ -35,6 +35,7 @@ router.get('/stats', adminController.getPlatformStats);
 
 // Settings & admin account management
 router.get('/settings', adminController.getSettings);
+router.get('/integrations/check', adminController.checkIntegrations);
 router.patch('/profile', adminController.updateAdminProfile);
 router.patch('/password', adminController.changeAdminPassword);
 router.get('/admins', adminController.getAdmins);

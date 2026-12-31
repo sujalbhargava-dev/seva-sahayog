@@ -3,6 +3,8 @@ import bcrypt from 'bcryptjs';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ApiResponse } from '../utils/ApiResponse';
 import { supabase } from '../config/database';
+import imagekit from '../config/imagekit';
+import razorpayInstance from '../config/razorpay';
 import { env } from '../config/env';
 import { ApiError } from '../utils/ApiError';
 import {
@@ -419,6 +421,24 @@ export const getSettings = asyncHandler(async (req: Request, res: Response) => {
 
   if (error || !admin) throw ApiError.notFound('Admin account not found');
 
+  const supabaseMissing: string[] = [];
+  if (!env.SUPABASE_URL) supabaseMissing.push('SUPABASE_URL');
+  if (!env.SUPABASE_KEY) supabaseMissing.push('SUPABASE_KEY');
+
+  const imagekitMissing: string[] = [];
+  if (!env.IMAGEKIT_PUBLIC_KEY) imagekitMissing.push('IMAGEKIT_PUBLIC_KEY');
+  if (!env.IMAGEKIT_PRIVATE_KEY) imagekitMissing.push('IMAGEKIT_PRIVATE_KEY');
+  if (!env.IMAGEKIT_URL_ENDPOINT) imagekitMissing.push('IMAGEKIT_URL_ENDPOINT');
+
+  const razorpayMissing: string[] = [];
+  if (!env.RAZORPAY_KEY_ID) razorpayMissing.push('RAZORPAY_KEY_ID');
+  if (!env.RAZORPAY_KEY_SECRET) razorpayMissing.push('RAZORPAY_KEY_SECRET');
+
+  const aiIsLocal =
+    !env.AI_SERVICE_URL ||
+    env.AI_SERVICE_URL.includes('localhost') ||
+    env.AI_SERVICE_URL.includes('127.0.0.1');
+
   const settings = {
     admin: { ...admin, role: 'ADMIN' },
     platform: {
@@ -433,16 +453,130 @@ export const getSettings = asyncHandler(async (req: Request, res: Response) => {
       matchWeights: DEFAULT_MATCH_WEIGHTS,
     },
     integrations: {
-      supabaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_KEY),
-      imagekitConfigured: Boolean(
-        env.IMAGEKIT_PUBLIC_KEY && env.IMAGEKIT_PRIVATE_KEY && env.IMAGEKIT_URL_ENDPOINT
-      ),
-      razorpayConfigured: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET),
+      supabaseConfigured: supabaseMissing.length === 0,
+      supabaseMissing,
+      imagekitConfigured: imagekitMissing.length === 0,
+      imagekitUploadReady: Boolean(env.IMAGEKIT_PRIVATE_KEY),
+      imagekitMissing,
+      razorpayConfigured: razorpayMissing.length === 0,
+      razorpayMissing,
       aiServiceUrl: env.AI_SERVICE_URL,
+      aiServiceIsLocal: aiIsLocal,
     },
   };
 
   res.json(new ApiResponse(200, 'Settings fetched', settings));
+});
+
+/**
+ * GET /api/admin/integrations/check
+ * Runs live, read-only connectivity checks for all configured integrations.
+ */
+export const checkIntegrations = asyncHandler(async (_req: Request, res: Response) => {
+  type CheckResult = {
+    status: 'ok' | 'error' | 'unconfigured' | 'partial';
+    message: string;
+    latencyMs?: number;
+    missing?: string[];
+  };
+
+  const withTiming = async (fn: () => Promise<Omit<CheckResult, 'latencyMs'>>): Promise<CheckResult> => {
+    const start = Date.now();
+    try {
+      const result = await fn();
+      return { ...result, latencyMs: Date.now() - start };
+    } catch (err: any) {
+      return {
+        status: 'error',
+        message: err?.error?.description || err?.message || 'Connection failed',
+        latencyMs: Date.now() - start,
+      };
+    }
+  };
+
+  const checkSupabase = withTiming(async () => {
+    const missing: string[] = [];
+    if (!env.SUPABASE_URL) missing.push('SUPABASE_URL');
+    if (!env.SUPABASE_KEY) missing.push('SUPABASE_KEY');
+    if (missing.length > 0) {
+      return { status: 'unconfigured', message: 'Missing required credentials', missing };
+    }
+    const { error } = await supabase.from('customers').select('id', { head: true, count: 'exact' });
+    if (error) {
+      return { status: 'error', message: error.message };
+    }
+    return { status: 'ok', message: 'Connected and queryable' };
+  });
+
+  const checkImageKit = withTiming(async () => {
+    const missing: string[] = [];
+    if (!env.IMAGEKIT_PUBLIC_KEY) missing.push('IMAGEKIT_PUBLIC_KEY');
+    if (!env.IMAGEKIT_PRIVATE_KEY) missing.push('IMAGEKIT_PRIVATE_KEY');
+    if (!env.IMAGEKIT_URL_ENDPOINT) missing.push('IMAGEKIT_URL_ENDPOINT');
+    if (!env.IMAGEKIT_PRIVATE_KEY) {
+      return { status: 'unconfigured', message: 'Private key missing — uploads disabled', missing };
+    }
+    await imagekit.assets.list({ limit: 1 });
+    if (missing.length > 0) {
+      return {
+        status: 'partial',
+        message: 'Uploads work, but optional env vars are missing',
+        missing,
+      };
+    }
+    return { status: 'ok', message: 'Authenticated and reachable' };
+  });
+
+  const checkRazorpay = withTiming(async () => {
+    const missing: string[] = [];
+    if (!env.RAZORPAY_KEY_ID) missing.push('RAZORPAY_KEY_ID');
+    if (!env.RAZORPAY_KEY_SECRET) missing.push('RAZORPAY_KEY_SECRET');
+    if (missing.length > 0) {
+      return { status: 'unconfigured', message: 'Missing required API keys', missing };
+    }
+    await razorpayInstance.orders.all({ count: 1 });
+    return { status: 'ok', message: 'API credentials valid' };
+  });
+
+  const checkAiService = withTiming(async () => {
+    const url = env.AI_SERVICE_URL;
+    const isLocal = !url || url.includes('localhost') || url.includes('127.0.0.1');
+    if (env.NODE_ENV === 'production' && isLocal) {
+      return {
+        status: 'unconfigured',
+        message: 'AI_SERVICE_URL not set on server (defaulting to localhost:8000)',
+        missing: ['AI_SERVICE_URL'],
+      };
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      if (response.ok) {
+        return { status: 'ok', message: `Reachable (HTTP ${response.status})` };
+      }
+      return { status: 'error', message: `Responded with HTTP ${response.status}` };
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  const [supabaseRes, imagekitRes, razorpayRes, aiServiceRes] = await Promise.all([
+    checkSupabase,
+    checkImageKit,
+    checkRazorpay,
+    checkAiService,
+  ]);
+
+  res.json(
+    new ApiResponse(200, 'Integration checks completed', {
+      checkedAt: new Date().toISOString(),
+      supabase: supabaseRes,
+      imagekit: imagekitRes,
+      razorpay: razorpayRes,
+      aiService: aiServiceRes,
+    })
+  );
 });
 
 /**
