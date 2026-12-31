@@ -15,6 +15,9 @@ export const registerSchema = z.object({
     errorMap: () => ({ message: 'Role must be CUSTOMER or WORKER' }),
   }),
   language: z.string().optional(),
+  address: z.string().max(300).optional(),
+  experience: z.coerce.number().int().min(0).max(80).optional(),
+  skills: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
 });
 
 export const loginSchema = z.object({

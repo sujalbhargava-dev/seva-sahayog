@@ -69,14 +69,22 @@ class FairMatchService {
       if (minRating > 0) {
         query = query.gte('rating', minRating);
       }
-      if (requiredSkills.length > 0) {
-        query = query.contains('skills', requiredSkills);
-      }
 
       const { data: candidates, error } = await query;
       if (error || !candidates) return [];
       
       filteredWorkers = candidates;
+      if (requiredSkills.length > 0) {
+        const normalizedReq = requiredSkills.map((s) => s.trim().toLowerCase()).filter(Boolean);
+        filteredWorkers = filteredWorkers.filter((w: any) => {
+          const workerSkills: string[] = Array.isArray(w.skills)
+            ? w.skills.map((s: string) => s.trim().toLowerCase())
+            : [];
+          return normalizedReq.every((req) =>
+            workerSkills.some((ws) => ws === req || ws.includes(req) || req.includes(ws))
+          );
+        });
+      }
       if (language) {
         filteredWorkers = filteredWorkers.filter((w: any) => w.language === language);
       }
@@ -153,8 +161,9 @@ class FairMatchService {
         matchScore: Math.round(matchScore * 1000) / 1000,
         distance: Math.round(distance * 100) / 100,
         rating: worker.rating,
+        experience: Number(worker.experience) || 0,
         totalJobs: worker.total_jobs,
-        skills: worker.skills,
+        skills: worker.skills || [],
         availability: worker.availability,
         profileImage: worker.profile_image,
       };

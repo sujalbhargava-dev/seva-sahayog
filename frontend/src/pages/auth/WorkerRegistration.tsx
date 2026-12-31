@@ -4,24 +4,36 @@ import { ChevronLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import apiClient from '../../api/client';
 import './Registration.css';
-import { useTranslation } from "react-i18next";
+import { useTranslation } from 'react-i18next';
+
+const CATEGORY_OPTIONS = [
+  { value: 'Electrician', labelKey: 'newlyAdded.electrician' },
+  { value: 'Plumber', labelKey: 'newlyAdded.plumber' },
+  { value: 'Carpenter', labelKey: 'newlyAdded.carpenter' },
+];
 
 export default function WorkerRegistration() {
-    const { t } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { login } = useAuth();
-  
+
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
     email: '',
-    password: ''
+    password: '',
   });
-  
+
   const [gender, setGender] = useState('Male');
   const [address, setAddress] = useState('');
   const [pincode, setPincode] = useState('');
-  
+
+  // Professional details (now properly wired and saved to DB)
+  const [craft, setCraft] = useState('');
+  const [experience, setExperience] = useState('');
+  const [skillsInput, setSkillsInput] = useState('');
+  const [category, setCategory] = useState('');
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -31,6 +43,25 @@ export default function WorkerRegistration() {
   const [idProof, setIdProof] = useState<File | null>(null);
 
   const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024;
+
+  const buildSkillsList = (): string[] => {
+    const raw = [
+      category.trim(),
+      craft.trim(),
+      ...skillsInput.split(',').map((s) => s.trim()),
+    ].filter(Boolean);
+
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of raw) {
+      const key = item.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(item);
+      }
+    }
+    return result;
+  };
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,15 +79,18 @@ export default function WorkerRegistration() {
       return;
     }
 
+    const parsedExperience = Math.max(0, Math.floor(Number(experience) || 0));
+    const skills = buildSkillsList();
+
     setLoading(true);
 
     try {
       const res = await apiClient.post('/auth/register', {
         ...formData,
-        address,
-        pincode,
-        gender,
-        role: 'WORKER'
+        address: pincode ? `${address}, ${pincode}` : address,
+        experience: parsedExperience,
+        skills,
+        role: 'WORKER',
       });
 
       if (res.data?.data) {
@@ -77,7 +111,7 @@ export default function WorkerRegistration() {
           if (workVideo) fd.append('video', workVideo);
           if (idProof) fd.append('idProof', idProof);
           if (certificate) fd.append('certificate', certificate);
-          fd.append('skills', JSON.stringify([]));
+          fd.append('skills', JSON.stringify(skills));
           uploadTasks.push(apiClient.post('/workers/verification/documents', fd, { headers }));
         }
 
@@ -116,7 +150,7 @@ export default function WorkerRegistration() {
 
         <form className="auth-form" onSubmit={handleRegister}>
           <div className="section-title">{t('newlyAdded.pERSONALDETAILS')}</div>
-          
+
           <label className="upload-box mb-4" style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%' }}>
             <input type="file" accept="image/jpeg, image/png" style={{ display: 'none' }} onChange={(e) => setProfilePic(e.target.files?.[0] || null)} />
             <span className="text-primary font-semibold">{profilePic ? profilePic.name : '+ Tap to upload'}</span>
@@ -125,39 +159,66 @@ export default function WorkerRegistration() {
 
           <div className="input-group">
             <label>{t('newlyAdded.fullName')}</label>
-            <input type="text" placeholder={t('newlyAdded.egRameshKumar')} required 
-                   value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
+            <input
+              type="text"
+              placeholder={t('newlyAdded.egRameshKumar')}
+              required
+              value={formData.name}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+            />
           </div>
 
           <div className="input-group">
             <label>{t('newlyAdded.emailAddress')}</label>
-            <input type="email" placeholder={t('newlyAdded.youexamplecom')} required 
-                   value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} />
+            <input
+              type="email"
+              placeholder={t('newlyAdded.youexamplecom')}
+              required
+              value={formData.email}
+              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            />
           </div>
-          
+
           <div className="input-group">
             <label>{t('newlyAdded.password')}</label>
-            <input type="password" placeholder={t('newlyAdded.createAPassword')} required 
-                   value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} />
+            <input
+              type="password"
+              placeholder={t('newlyAdded.createAPassword')}
+              required
+              minLength={8}
+              value={formData.password}
+              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+            />
           </div>
 
           <div className="input-group">
             <label>{t('newlyAdded.mobileNumber')}</label>
-            <input type="tel" placeholder="9876543210" required pattern="^[6-9]\d{9}$"
-                   value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} />
+            <input
+              type="tel"
+              placeholder="9876543210"
+              required
+              pattern="^[6-9]\d{9}$"
+              value={formData.phone}
+              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+            />
           </div>
 
           <div className="input-group">
             <label>{t('newlyAdded.address')}</label>
-            <input type="text" placeholder={t('newlyAdded.houseNoStreetArea')} required 
-                   value={address} onChange={e => setAddress(e.target.value)} />
+            <input
+              type="text"
+              placeholder={t('newlyAdded.houseNoStreetArea')}
+              required
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
           </div>
 
           <div className="input-group">
             <label>{t('newlyAdded.gender')}</label>
             <div style={{ display: 'flex', gap: '8px' }}>
-              {['Male', 'Female', 'Other'].map(g => (
-                <button 
+              {['Male', 'Female', 'Other'].map((g) => (
+                <button
                   key={g}
                   type="button"
                   style={{
@@ -168,7 +229,7 @@ export default function WorkerRegistration() {
                     background: gender === g ? 'var(--primary-light)' : 'transparent',
                     color: gender === g ? 'var(--primary)' : 'var(--text-main)',
                     fontWeight: 500,
-                    cursor: 'pointer'
+                    cursor: 'pointer',
                   }}
                   onClick={() => setGender(g)}
                 >
@@ -180,8 +241,13 @@ export default function WorkerRegistration() {
 
           <div className="input-group">
             <label>{t('newlyAdded.pincode')}</label>
-            <input type="text" placeholder="474011" required 
-                   value={pincode} onChange={e => setPincode(e.target.value)} />
+            <input
+              type="text"
+              placeholder="474011"
+              required
+              value={pincode}
+              onChange={(e) => setPincode(e.target.value)}
+            />
           </div>
 
           {/* PROFESSIONAL DETAILS */}
@@ -189,26 +255,50 @@ export default function WorkerRegistration() {
 
           <div className="input-group">
             <label>{t('newlyAdded.craftTrade')}</label>
-            <input type="text" placeholder={t('newlyAdded.egElectricianPlumberCarpenter')} required />
+            <input
+              type="text"
+              placeholder={t('newlyAdded.egElectricianPlumberCarpenter')}
+              required
+              value={craft}
+              onChange={(e) => setCraft(e.target.value)}
+            />
           </div>
 
           <div className="input-group">
             <label>{t('newlyAdded.experience')}</label>
-            <input type="text" placeholder={t('newlyAdded.yearsOfExperience')} required />
+            <input
+              type="number"
+              min={0}
+              max={80}
+              placeholder={t('newlyAdded.yearsOfExperience')}
+              required
+              value={experience}
+              onChange={(e) => setExperience(e.target.value)}
+            />
           </div>
 
           <div className="input-group">
             <label>{t('newlyAdded.skills')}</label>
-            <input type="text" placeholder={t('newlyAdded.egWiringFittingRepair')} required />
+            <input
+              type="text"
+              placeholder={t('newlyAdded.egWiringFittingRepair')}
+              required
+              value={skillsInput}
+              onChange={(e) => setSkillsInput(e.target.value)}
+            />
           </div>
 
           <div className="input-group">
             <label>{t('newlyAdded.category')}</label>
-            <select required>
-              <option value="" disabled selected>{t('newlyAdded.selectAServiceCategory')}</option>
-              <option value="electrician">{t('newlyAdded.electrician')}</option>
-              <option value="plumber">{t('newlyAdded.plumber')}</option>
-              <option value="carpenter">{t('newlyAdded.carpenter')}</option>
+            <select required value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="" disabled>
+                {t('newlyAdded.selectAServiceCategory')}
+              </option>
+              {CATEGORY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {t(opt.labelKey)}
+                </option>
+              ))}
             </select>
           </div>
 

@@ -70,6 +70,9 @@ export interface RegisterInput {
   password: string;
   role: Role.CUSTOMER | Role.WORKER | Role.ADMIN;
   language?: string;
+  address?: string;
+  experience?: number;
+  skills?: string[];
 }
 
 export interface LoginInput {
@@ -114,6 +117,7 @@ export interface WorkerMatchResult {
   matchScore: number;
   distance: number;
   rating: number;
+  experience: number;
   totalJobs: number;
   skills: string[];
   availability: boolean;

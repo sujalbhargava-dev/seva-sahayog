@@ -39,16 +39,30 @@ class AuthService {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(input.password, salt);
 
+    // Build insert payload
+    const insertPayload: Record<string, any> = {
+      name: input.name,
+      phone: input.phone,
+      email: input.email,
+      password_hash: passwordHash,
+      language: input.language || 'EN',
+    };
+
+    if (input.role === Role.WORKER) {
+      if (input.address) insertPayload.address = input.address.trim();
+      if (typeof input.experience === 'number' && !isNaN(input.experience)) {
+        insertPayload.experience = Math.max(0, Math.floor(input.experience));
+      }
+      if (Array.isArray(input.skills) && input.skills.length > 0) {
+        const cleaned = input.skills.map((s) => s.trim()).filter(Boolean);
+        insertPayload.skills = Array.from(new Set(cleaned));
+      }
+    }
+
     // Create user in the specific table
     const { data: user, error: userError } = await supabase
       .from(table)
-      .insert({
-        name: input.name,
-        phone: input.phone,
-        email: input.email,
-        password_hash: passwordHash,
-        language: input.language || 'EN',
-      })
+      .insert(insertPayload)
       .select()
       .single();
 

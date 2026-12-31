@@ -3,13 +3,13 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, Share2, MapPin, Briefcase, CheckCircle, MessageSquare } from 'lucide-react';
 import apiClient from '../../api/client';
 import './WorkerProfile.css';
-import { useTranslation } from "react-i18next";
+import { useTranslation } from 'react-i18next';
 
 export default function WorkerProfile() {
-    const { t } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { id } = useParams();
-  
+
   const [worker, setWorker] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -40,9 +40,10 @@ export default function WorkerProfile() {
 
   const name = worker.name || 'Worker';
   const rating = worker.rating || 'New';
-  const experience = worker.experience || 0;
+  const experience = Number(worker.experience) || 0;
   const isAvailable = worker.availability !== false;
   const totalJobs = worker.total_jobs || 0;
+  const avatarUrl = worker.profile_image || worker.profilePicture || '';
   // Fallback skills if not defined
   const skills = worker.skills && worker.skills.length > 0 ? worker.skills : ['General Service'];
 
@@ -62,23 +63,30 @@ export default function WorkerProfile() {
       <main>
         {/* Profile Header */}
         <div className="profile-header text-center pt-10">
-          <div className="profile-avatar" style={{ backgroundColor: worker.profilePicture ? 'transparent' : 'var(--primary-light)' }}>
-            {worker.profilePicture ? (
-              <img src={worker.profilePicture} alt={t('newlyAdded.dP')} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+          <div className="profile-avatar" style={{ backgroundColor: avatarUrl ? 'transparent' : 'var(--primary-light)' }}>
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={t('newlyAdded.dP')} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
             ) : (
               name.charAt(0).toUpperCase()
             )}
             {isAvailable && <div className="status-indicator"></div>}
           </div>
-          
+
           <div className="mt-4">
             {isAvailable && (
               <span className="status-badge" style={{ marginBottom: '8px' }}>
-                <span className="status-dot"></span> {t('newlyAdded.available')}</span>
+                <span className="status-dot"></span> {t('newlyAdded.available')}
+              </span>
             )}
-            <h1 className="profile-name">{name} {worker.verification_status === 'APPROVED' && <CheckCircle size={16} color="#10B981" />}</h1>
-            <p className="profile-subtitle">{skills[0]} • {experience} {t('newlyAdded.yrsExperience')}</p>
-            <p className="w-rating mt-2">★ {rating} <span className="text-muted" style={{fontWeight: 400}}>({totalJobs} {t('newlyAdded.jobs')}</span></p>
+            <h1 className="profile-name">
+              {name} {worker.verification_status === 'APPROVED' && <CheckCircle size={16} color="#10B981" />}
+            </h1>
+            <p className="profile-subtitle">
+              {skills[0]} • {experience} {t('newlyAdded.yrsExperience')}
+            </p>
+            <p className="w-rating mt-2">
+              ★ {rating} <span className="text-muted" style={{ fontWeight: 400 }}>({totalJobs} {t('newlyAdded.jobs')}</span>
+            </p>
           </div>
         </div>
 
@@ -91,7 +99,9 @@ export default function WorkerProfile() {
           </div>
           <div className="stat-box">
             <Briefcase size={20} className="text-primary mb-2" />
-            <span className="stat-val">{experience} {t('newlyAdded.years')}</span>
+            <span className="stat-val">
+              {experience} {t('newlyAdded.years')}
+            </span>
             <span className="stat-lbl">{t('newlyAdded.experience')}</span>
           </div>
           <div className="stat-box">
@@ -105,7 +115,9 @@ export default function WorkerProfile() {
         <div className="p-6">
           <div className="skills-container">
             {skills.map((skill: string, index: number) => (
-              <span key={index} className="skill-pill">{skill}</span>
+              <span key={index} className="skill-pill">
+                {skill}
+              </span>
             ))}
           </div>
         </div>
@@ -113,7 +125,8 @@ export default function WorkerProfile() {
         {/* Feedback Quote */}
         <div className="feedback-quote">
           <p className="text-muted" style={{ fontStyle: 'italic', fontSize: '14px' }}>
-            {t('newlyAdded.veryProfessionalAndOn')}</p>
+            {t('newlyAdded.veryProfessionalAndOn')}
+          </p>
         </div>
 
         {/* Pricing */}
@@ -137,9 +150,11 @@ export default function WorkerProfile() {
       {/* Action Bar */}
       <div className="action-bar">
         <button className="btn-outline" style={{ flex: 1, gap: '8px' }}>
-          <MessageSquare size={20} /> {t('newlyAdded.chat')}</button>
+          <MessageSquare size={20} /> {t('newlyAdded.chat')}
+        </button>
         <button className="btn-primary" style={{ flex: 1 }} onClick={() => navigate(`/customer/book/${id}?service=${encodeURIComponent(skills[0])}`)}>
-          {t('newlyAdded.bookNow')}</button>
+          {t('newlyAdded.bookNow')}
+        </button>
       </div>
     </div>
   );
