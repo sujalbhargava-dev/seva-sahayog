@@ -1,7 +1,20 @@
 import multer from 'multer';
+import path from 'path';
 import { Request } from 'express';
+import { toFile } from '@imagekit/nodejs';
 import imagekit from '../config/imagekit';
 import { ApiError } from '../utils/ApiError';
+
+export const MAX_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024; // 25MB (matches ImageKit transformation limit)
+
+const MIME_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'video/quicktime': '.mov',
+};
 
 /**
  * Multer configuration with memory storage.
@@ -30,28 +43,49 @@ export const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 50 * 1024 * 1024, // 50MB max
+    fileSize: MAX_UPLOAD_SIZE_BYTES,
   },
 });
+
+function buildSafeFileName(
+  originalName: string | undefined,
+  mimeType: string | undefined,
+  resourceType: 'image' | 'video'
+): string {
+  const fallbackExt = (mimeType && MIME_EXTENSIONS[mimeType]) || (resourceType === 'video' ? '.mp4' : '.jpg');
+  if (!originalName) {
+    return `upload${fallbackExt}`;
+  }
+  const parsed = path.parse(originalName);
+  const baseName = parsed.name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60) || 'upload';
+  const ext = parsed.ext.toLowerCase().replace(/[^a-z0-9.]/g, '') || fallbackExt;
+  return `${baseName}${ext}`;
+}
 
 /**
  * Upload a file buffer to ImageKit.
  * @param fileBuffer The file buffer from multer
  * @param folder The ImageKit folder
- * @param resourceType 'image' or 'video' (Optional for ImageKit but kept for signature compatibility)
+ * @param resourceType 'image' or 'video'
+ * @param originalName Optional original filename to preserve extension
+ * @param mimeType Optional MIME type for fallback extension & multipart metadata
  * @returns ImageKit upload result with url
  */
 export async function uploadToImageKit(
   fileBuffer: Buffer,
   folder: string,
-  resourceType: 'image' | 'video' = 'image'
+  resourceType: 'image' | 'video' = 'image',
+  originalName?: string,
+  mimeType?: string
 ): Promise<{ url: string; publicId: string }> {
   try {
+    const fileName = buildSafeFileName(originalName, mimeType, resourceType);
+    const file = await toFile(fileBuffer, fileName, mimeType ? { type: mimeType } : undefined);
+
     const result = await imagekit.files.upload({
-      file: fileBuffer.toString('base64'), 
-      fileName: 'upload', // ImageKit will auto-generate unique names or we can use original names
+      file,
+      fileName,
       folder: `/sewashayog/${folder}`,
-      // Optionally handle transformations or resource types here if needed
     });
 
     return {

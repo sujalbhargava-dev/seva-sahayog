@@ -30,11 +30,26 @@ export default function WorkerRegistration() {
   const [certificate, setCertificate] = useState<File | null>(null);
   const [idProof, setIdProof] = useState<File | null>(null);
 
+  const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024;
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError('');
-    
+
+    const oversized = [
+      { file: profilePic, label: 'Profile photo' },
+      { file: workVideo, label: 'Work sample video' },
+      { file: certificate, label: 'Certificate' },
+      { file: idProof, label: 'ID proof' },
+    ].find((item) => item.file && item.file.size > MAX_FILE_SIZE_BYTES);
+
+    if (oversized) {
+      setError(`${oversized.label} exceeds the 25 MB limit. Please choose a smaller file.`);
+      return;
+    }
+
+    setLoading(true);
+
     try {
       const res = await apiClient.post('/auth/register', {
         ...formData,
@@ -43,26 +58,39 @@ export default function WorkerRegistration() {
         gender,
         role: 'WORKER'
       });
-      
+
       if (res.data?.data) {
         const { user, accessToken, refreshToken } = res.data.data;
         login(user, accessToken, refreshToken);
-        
+
         const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'multipart/form-data' };
-        
+        const uploadTasks: Promise<unknown>[] = [];
+
         if (profilePic) {
           const fd = new FormData();
           fd.append('image', profilePic);
-          apiClient.post('/users/profile-picture', fd, { headers }).catch(console.error);
+          uploadTasks.push(apiClient.post('/users/profile-picture', fd, { headers }));
         }
-        
+
         if (workVideo || idProof || certificate) {
           const fd = new FormData();
           if (workVideo) fd.append('video', workVideo);
           if (idProof) fd.append('idProof', idProof);
           if (certificate) fd.append('certificate', certificate);
           fd.append('skills', JSON.stringify([]));
-          apiClient.post('/workers/verification/documents', fd, { headers }).catch(console.error);
+          uploadTasks.push(apiClient.post('/workers/verification/documents', fd, { headers }));
+        }
+
+        if (uploadTasks.length > 0) {
+          const results = await Promise.allSettled(uploadTasks);
+          const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+          if (failed.length > 0) {
+            const msg = failed
+              .map((f) => f.reason?.response?.data?.message || f.reason?.message || 'Upload failed')
+              .join('; ');
+            setError(`Account created, but some files failed to upload: ${msg}. You can re-upload them from your profile.`);
+            return;
+          }
         }
 
         navigate('/worker/home');

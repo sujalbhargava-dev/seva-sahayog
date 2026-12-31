@@ -3,6 +3,13 @@ import { useState, useEffect } from 'react';
 import apiClient from '../../../api/client';
 import { useTranslation } from "react-i18next";
 
+function getVideoViewUrl(url: string): string {
+  if (url.includes('ik.imagekit.io') && !url.includes('?')) {
+    return `${url}?tr=orig-true`;
+  }
+  return url;
+}
+
 export default function WorkerVerificationTab() {
     const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('pending');
@@ -92,18 +99,43 @@ export default function WorkerVerificationTab() {
                   </div>
                 </td>
                 <td style={{ width: '40%', textAlign: 'right' }}>
-                  <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', alignItems: 'center' }}>
-                    <span style={{ fontSize: '12px', color: '#6B7280', display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
-                      <span style={{ color: app.id_proof_url ? '#059669' : '#DC2626' }}>
-                        {app.id_proof_url ? '✓ ID Proof' : '✗ No ID'}
-                      </span>
-                    </span>
-                    <span style={{ fontSize: '12px', color: '#6B7280', display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', marginLeft: '12px' }}>
-                      <span style={{ color: app.certificate_url ? '#059669' : '#9CA3AF' }}>
-                        {app.certificate_url ? '✓ Certificate' : 'No Cert'}
-                      </span>
-                    </span>
-                    
+                  <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
+                    {app.video_url ? (
+                      <a
+                        href={getVideoViewUrl(app.video_url)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ fontSize: '12px', color: '#059669', textDecoration: 'underline' }}
+                      >
+                        ✓ Video
+                      </a>
+                    ) : (
+                      <span style={{ fontSize: '12px', color: '#9CA3AF' }}>No Video</span>
+                    )}
+                    {app.id_proof_url ? (
+                      <a
+                        href={app.id_proof_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ fontSize: '12px', color: '#059669', textDecoration: 'underline', marginLeft: '8px' }}
+                      >
+                        ✓ ID Proof
+                      </a>
+                    ) : (
+                      <span style={{ fontSize: '12px', color: '#DC2626', marginLeft: '8px' }}>✗ No ID</span>
+                    )}
+                    {app.certificate_url ? (
+                      <a
+                        href={app.certificate_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ fontSize: '12px', color: '#059669', textDecoration: 'underline', marginLeft: '8px' }}
+                      >
+                        ✓ Certificate
+                      </a>
+                    ) : (
+                      <span style={{ fontSize: '12px', color: '#9CA3AF', marginLeft: '8px' }}>No Cert</span>
+                    )}
                     {activeTab === 'pending' && (
                       <>
                         <button className="action-btn btn-reject" style={{ marginLeft: '16px' }} onClick={() => handleVerification(app.id, 'rejected')}>{t('newlyAdded.reject')}</button>

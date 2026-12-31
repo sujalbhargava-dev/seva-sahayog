@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import multer from 'multer';
 import { ApiError } from '../utils/ApiError';
 
 /**
@@ -22,6 +23,13 @@ export const errorHandler = (
     message = err.message;
     errors = err.errors;
     isOperational = err.isOperational;
+  } else if (err instanceof multer.MulterError) {
+    statusCode = 400;
+    message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'File too large. Maximum allowed size is 25 MB.'
+        : err.message;
+    isOperational = true;
   } else if ((err as any).code === '23505') {
     // Postgres/Supabase duplicate key violation
     statusCode = 409;

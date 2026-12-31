@@ -168,17 +168,20 @@ export const uploadVerificationDocuments = asyncHandler(
     let certificateUrl = '';
 
     if (files && files.video && files.video[0]) {
-      const { url } = await uploadToImageKit(files.video[0].buffer, 'verification-videos', 'video');
+      const file = files.video[0];
+      const { url } = await uploadToImageKit(file.buffer, 'verification-videos', 'video', file.originalname, file.mimetype);
       videoUrl = url;
     }
     
     if (files && files.idProof && files.idProof[0]) {
-      const { url } = await uploadToImageKit(files.idProof[0].buffer, 'verification-docs', 'image');
+      const file = files.idProof[0];
+      const { url } = await uploadToImageKit(file.buffer, 'verification-docs', 'image', file.originalname, file.mimetype);
       idProofUrl = url;
     }
 
     if (files && files.certificate && files.certificate[0]) {
-      const { url } = await uploadToImageKit(files.certificate[0].buffer, 'verification-docs', 'image');
+      const file = files.certificate[0];
+      const { url } = await uploadToImageKit(file.buffer, 'verification-docs', 'image', file.originalname, file.mimetype);
       certificateUrl = url;
     }
 
