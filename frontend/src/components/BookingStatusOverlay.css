@@ -1,0 +1,428 @@
+/* Booking & Success Animation Overlay */
+
+.bso-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 10020;
+  animation: bsoFadeIn 0.25s ease;
+}
+
+.bso-card {
+  width: 100%;
+  max-width: 390px;
+  background: #ffffff;
+  border-radius: 24px;
+  padding: 32px 24px 26px;
+  text-align: center;
+  box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.bso-phase {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.bso-phase-in {
+  animation: bsoPopIn 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ── Booking / Loading Phase ── */
+.bso-loader-wrap {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 22px;
+}
+
+.bso-ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(5, 150, 105, 0.35);
+  animation: bsoRipple 1.8s ease-out infinite;
+}
+
+.bso-ripple-2 {
+  animation-delay: 0.9s;
+}
+
+.bso-spinner-ring {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border: 4px solid #d1fae5;
+  border-top-color: #059669;
+  animation: bsoSpin 0.95s linear infinite;
+}
+
+.bso-loader-core {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: #ecfdf5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.bso-wrench-bounce {
+  animation: bsoWiggle 1.2s ease-in-out infinite;
+}
+
+.bso-progress-bar {
+  width: 100%;
+  height: 6px;
+  background: #e5e7eb;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 18px;
+}
+
+.bso-progress-fill {
+  height: 100%;
+  width: 45%;
+  background: linear-gradient(90deg, #059669, #34d399, #059669);
+  border-radius: 999px;
+  animation: bsoSlide 1.15s ease-in-out infinite;
+}
+
+.bso-steps {
+  display: flex;
+  gap: 18px;
+  margin-top: 14px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.bso-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #6b7280;
+}
+
+.bso-step.active {
+  color: #059669;
+  font-weight: 600;
+}
+
+.bso-step-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d1d5db;
+}
+
+.bso-step.active .bso-step-dot {
+  background: #059669;
+  animation: bsoPulseDot 1s ease-in-out infinite;
+}
+
+/* ── Success Phase ── */
+.bso-success-wrap {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+
+.bso-success-ring {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: rgba(16, 185, 129, 0.18);
+  animation: bsoSuccessPulse 1.1s ease-out forwards;
+}
+
+.bso-checkmark-svg {
+  width: 76px;
+  height: 76px;
+  position: relative;
+  z-index: 2;
+  animation: bsoScaleBounce 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.bso-check-circle {
+  stroke-dasharray: 183;
+  stroke-dashoffset: 183;
+  animation: bsoDraw 0.45s ease-out forwards;
+}
+
+.bso-check-path {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: bsoDraw 0.42s cubic-bezier(0.65, 0, 0.45, 1) 0.28s forwards;
+}
+
+.bso-confetti {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  z-index: 1;
+  opacity: 0;
+  animation: bsoConfetti 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ── Typography ── */
+.bso-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: #111827;
+  letter-spacing: -0.02em;
+}
+
+.bso-title-success {
+  color: #047857;
+}
+
+.bso-subtitle {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  color: #6b7280;
+  line-height: 1.5;
+  max-width: 310px;
+}
+
+/* ── Summary Card ── */
+.bso-summary {
+  width: 100%;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.bso-summary-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #1f2937;
+  font-weight: 500;
+}
+
+.bso-summary-addr {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bso-booking-id {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed #86efac;
+  font-size: 12px;
+  color: #065f46;
+}
+
+.bso-booking-id code {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* ── Actions ── */
+.bso-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.bso-btn-primary {
+  width: 100%;
+  padding: 13px 18px;
+  background: #059669;
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.bso-btn-primary:hover {
+  background: #047857;
+  transform: translateY(-1px);
+}
+
+.bso-btn-danger {
+  background: #dc2626;
+}
+
+.bso-btn-danger:hover {
+  background: #b91c1c;
+}
+
+.bso-btn-secondary {
+  width: 100%;
+  padding: 12px 18px;
+  background: #f3f4f6;
+  color: #374151;
+  border: none;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.bso-btn-secondary:hover {
+  background: #e5e7eb;
+}
+
+/* ── Error Icon ── */
+.bso-error-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: #fee2e2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  animation: bsoShake 0.4s ease;
+}
+
+/* ── Keyframes ── */
+@keyframes bsoFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes bsoPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes bsoSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes bsoRipple {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes bsoWiggle {
+  0%, 100% { transform: rotate(-8deg) scale(1); }
+  50% { transform: rotate(8deg) scale(1.08); }
+}
+
+@keyframes bsoSlide {
+  0% { transform: translateX(-100%); }
+  50% { transform: translateX(65%); }
+  100% { transform: translateX(240%); }
+}
+
+@keyframes bsoPulseDot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.4); opacity: 0.6; }
+}
+
+@keyframes bsoScaleBounce {
+  0% { transform: scale(0.4); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes bsoDraw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes bsoSuccessPulse {
+  0% { transform: scale(0.7); opacity: 0.85; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+
+@keyframes bsoConfetti {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(1) rotate(var(--rot));
+    opacity: 0;
+  }
+}
+
+@keyframes bsoShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  50% { transform: translateX(6px); }
+  75% { transform: translateX(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bso-backdrop,
+  .bso-phase-in,
+  .bso-ripple,
+  .bso-spinner-ring,
+  .bso-wrench-bounce,
+  .bso-progress-fill,
+  .bso-step-dot,
+  .bso-success-ring,
+  .bso-checkmark-svg,
+  .bso-check-circle,
+  .bso-check-path,
+  .bso-confetti,
+  .bso-error-icon {
+    animation: none !important;
+  }
+  .bso-check-circle,
+  .bso-check-path {
+    stroke-dashoffset: 0;
+  }
+  .bso-confetti {
+    display: none;
+  }
+}
