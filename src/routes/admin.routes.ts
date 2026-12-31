@@ -33,4 +33,10 @@ router.get('/payouts', adminController.getPayouts);
 // Platform stats
 router.get('/stats', adminController.getPlatformStats);
 
+// Settings & admin account management
+router.get('/settings', adminController.getSettings);
+router.patch('/profile', adminController.updateAdminProfile);
+router.patch('/password', adminController.changeAdminPassword);
+router.get('/admins', adminController.getAdmins);
+
 export default router;

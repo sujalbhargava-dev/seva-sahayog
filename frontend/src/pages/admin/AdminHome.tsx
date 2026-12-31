@@ -10,6 +10,7 @@ import WorkerVerificationTab from './components/WorkerVerificationTab';
 import UsersTab from './components/UsersTab';
 import BookingsTab from './components/BookingsTab';
 import GovernanceTab from './components/GovernanceTab';
+import SettingsTab from './components/SettingsTab';
 import { useTranslation } from "react-i18next";
 
 export default function AdminHome() {
@@ -50,6 +51,8 @@ export default function AdminHome() {
         return <BookingsTab />;
       case 'governance':
         return <GovernanceTab />;
+      case 'settings':
+        return <SettingsTab />;
       default:
         return (
           <div style={{ textAlign: 'center', padding: '64px' }}>

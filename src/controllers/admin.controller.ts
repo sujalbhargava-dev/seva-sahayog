@@ -1,14 +1,18 @@
 import { Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ApiResponse } from '../utils/ApiResponse';
 import { supabase } from '../config/database';
+import { env } from '../config/env';
 import { ApiError } from '../utils/ApiError';
 import {
   VerificationStatus,
   BookingStatus,
   DisputeStatus,
-  Role,
+  DEFAULT_MATCH_WEIGHTS,
+  PLATFORM_DEFAULTS,
 } from '../utils/constants';
+import { MAX_UPLOAD_SIZE_BYTES } from '../middleware/upload';
 import notificationService from '../services/notification.service';
 
 /**
@@ -401,3 +405,157 @@ export const getPlatformStats = asyncHandler(
     );
   }
 );
+
+/**
+ * GET /api/admin/settings
+ * Returns the signed-in admin's profile, runtime platform config, and integration status flags.
+ */
+export const getSettings = asyncHandler(async (req: Request, res: Response) => {
+  const { data: admin, error } = await supabase
+    .from('admins')
+    .select('id, name, email, is_active, created_at, updated_at')
+    .eq('id', req.user!.userId)
+    .maybeSingle();
+
+  if (error || !admin) throw ApiError.notFound('Admin account not found');
+
+  const settings = {
+    admin: { ...admin, role: 'ADMIN' },
+    platform: {
+      environment: env.NODE_ENV,
+      platformFeePercent: Number(env.PLATFORM_FEE_PERCENT) || 0,
+      welfareContributionPercent: Number(env.WELFARE_CONTRIBUTION_PERCENT) || 0,
+      searchRadiusKm: PLATFORM_DEFAULTS.SEARCH_RADIUS_KM,
+      maxSearchRadiusKm: PLATFORM_DEFAULTS.MAX_SEARCH_RADIUS_KM,
+      paginationDefaultLimit: PLATFORM_DEFAULTS.PAGINATION_DEFAULT_LIMIT,
+      paginationMaxLimit: PLATFORM_DEFAULTS.PAGINATION_MAX_LIMIT,
+      maxUploadSizeMb: Math.round(MAX_UPLOAD_SIZE_BYTES / (1024 * 1024)),
+      matchWeights: DEFAULT_MATCH_WEIGHTS,
+    },
+    integrations: {
+      supabaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_KEY),
+      imagekitConfigured: Boolean(
+        env.IMAGEKIT_PUBLIC_KEY && env.IMAGEKIT_PRIVATE_KEY && env.IMAGEKIT_URL_ENDPOINT
+      ),
+      razorpayConfigured: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET),
+      aiServiceUrl: env.AI_SERVICE_URL,
+    },
+  };
+
+  res.json(new ApiResponse(200, 'Settings fetched', settings));
+});
+
+/**
+ * PATCH /api/admin/profile
+ * Update signed-in admin's name and/or email.
+ */
+export const updateAdminProfile = asyncHandler(async (req: Request, res: Response) => {
+  const adminId = req.user!.userId;
+  const rawName = typeof req.body.name === 'string' ? req.body.name.trim() : undefined;
+  const rawEmail = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : undefined;
+
+  const updates: Record<string, string> = {};
+  if (rawName !== undefined) {
+    if (rawName.length < 2 || rawName.length > 100) {
+      throw ApiError.badRequest('Name must be between 2 and 100 characters');
+    }
+    updates.name = rawName;
+  }
+
+  if (rawEmail !== undefined) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      throw ApiError.badRequest('Please provide a valid email address');
+    }
+    const { data: existing } = await supabase
+      .from('admins')
+      .select('id')
+      .eq('email', rawEmail)
+      .neq('id', adminId)
+      .maybeSingle();
+
+    if (existing) {
+      throw ApiError.conflict('Email is already used by another admin account');
+    }
+    updates.email = rawEmail;
+  }
+
+  if (Object.keys(updates).length === 0) {
+    throw ApiError.badRequest('No profile updates provided');
+  }
+
+  const { data: admin, error } = await supabase
+    .from('admins')
+    .update(updates)
+    .eq('id', adminId)
+    .select('id, name, email, is_active, created_at, updated_at')
+    .maybeSingle();
+
+  if (error || !admin) {
+    throw new ApiError(500, 'Failed to update admin profile: ' + (error?.message || 'Not found'));
+  }
+
+  res.json(new ApiResponse(200, 'Admin profile updated', { ...admin, role: 'ADMIN' }));
+});
+
+/**
+ * PATCH /api/admin/password
+ * Change signed-in admin's password after verifying current password.
+ */
+export const changeAdminPassword = asyncHandler(async (req: Request, res: Response) => {
+  const adminId = req.user!.userId;
+  const { currentPassword, newPassword } = req.body;
+
+  if (!currentPassword || typeof currentPassword !== 'string') {
+    throw ApiError.badRequest('Current password is required');
+  }
+  if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
+    throw ApiError.badRequest('New password must be at least 8 characters');
+  }
+  if (newPassword.length > 128) {
+    throw ApiError.badRequest('New password must be at most 128 characters');
+  }
+
+  const { data: admin, error } = await supabase
+    .from('admins')
+    .select('id, password_hash')
+    .eq('id', adminId)
+    .maybeSingle();
+
+  if (error || !admin) throw ApiError.notFound('Admin account not found');
+
+  const isMatch = await bcrypt.compare(currentPassword, admin.password_hash);
+  if (!isMatch) {
+    throw ApiError.unauthorized('Current password is incorrect');
+  }
+
+  const salt = await bcrypt.genSalt(10);
+  const newHash = await bcrypt.hash(newPassword, salt);
+
+  const { error: updateError } = await supabase
+    .from('admins')
+    .update({ password_hash: newHash })
+    .eq('id', adminId);
+
+  if (updateError) {
+    throw new ApiError(500, 'Failed to update password: ' + updateError.message);
+  }
+
+  res.json(new ApiResponse(200, 'Password updated successfully'));
+});
+
+/**
+ * GET /api/admin/admins
+ * Lists admin accounts without sensitive fields.
+ */
+export const getAdmins = asyncHandler(async (_req: Request, res: Response) => {
+  const { data: admins, error } = await supabase
+    .from('admins')
+    .select('id, name, email, is_active, created_at')
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    throw new ApiError(500, 'Failed to fetch admin accounts');
+  }
+
+  res.json(new ApiResponse(200, 'Admins fetched', admins || []));
+});
