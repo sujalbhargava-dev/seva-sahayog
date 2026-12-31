@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Home, Calendar, IndianRupee, MoreHorizontal,
   ChevronRight, Briefcase, Vote, ShieldCheck, User,
-  Zap, BarChart2, Bell, Star, CheckCircle,
+  Zap, BarChart2, Bell, Star, CheckCircle, AlertTriangle, XCircle,
   ArrowUpRight,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -16,29 +16,44 @@ export default function WorkerHome() {
   const { user } = useAuth();
   const { t } = useTranslation();
   const [analytics, setAnalytics] = useState<any>(null);
+  const [verificationStatus, setVerificationStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchAnalytics = async () => {
+    const fetchData = async () => {
       try {
-        const res = await apiClient.get('/workers/analytics');
-        if (res.data?.data) setAnalytics(res.data.data);
-      } catch (error) { console.error('Failed to fetch analytics', error); }
-      finally { setLoading(false); }
+        const [analyticsRes, profileRes] = await Promise.allSettled([
+          apiClient.get('/workers/analytics'),
+          apiClient.get(`/workers/${user?.id}`),
+        ]);
+        if (analyticsRes.status === 'fulfilled' && analyticsRes.value.data?.data) {
+          setAnalytics(analyticsRes.value.data.data);
+        }
+        if (profileRes.status === 'fulfilled' && profileRes.value.data?.data) {
+          setVerificationStatus(profileRes.value.data.data.verification_status || 'PENDING');
+        }
+      } catch (error) {
+        console.error('Failed to fetch worker home data', error);
+      } finally {
+        setLoading(false);
+      }
     };
-    if (user) fetchAnalytics();
+    if (user) fetchData();
   }, [user]);
 
   const firstName = user?.name?.split(' ')[0] || 'Worker';
   const earnings  = analytics?.earnings ?? 0;
   const jobs      = analytics?.stats?.jobs ?? 0;
   const rating    = analytics?.stats?.rating?.toFixed(1) ?? '0.0';
+  const isVerified = verificationStatus === 'APPROVED';
+  const isUnverified = verificationStatus !== null && !isVerified;
+  const isRejected = verificationStatus === 'REJECTED';
 
   return (
-    <div className="app-container with-bottom-nav" style={{ background: '#f3f4f6' }}>
+    <div className={`app-container with-bottom-nav${isUnverified ? ' wh-unverified' : ''}`} style={{ background: '#f3f4f6' }}>
 
       {/* ── Hero Header ── */}
-      <div className="wh-hero">
+      <div className={`wh-hero${isUnverified ? ' wh-hero-unverified' : ''}`}>
         <div className="wh-hero-topbar" style={{ justifyContent: 'space-between' }}>
           <div
             className="wh-avatar"
@@ -63,11 +78,53 @@ export default function WorkerHome() {
         <div className="wh-greeting">
           <h1>{t('workerHome.greeting', { name: firstName })}</h1>
           <p>{t('workerHome.subtitle')}</p>
+          {isVerified && (
+            <span className="wh-status-pill wh-status-verified">
+              <CheckCircle size={13} /> Verified by Admin
+            </span>
+          )}
+          {isUnverified && (
+            <button
+              type="button"
+              className="wh-status-pill wh-status-pending"
+              onClick={() => navigate('/worker/profile/docs')}
+            >
+              {isRejected ? <XCircle size={13} /> : <AlertTriangle size={13} />}
+              {isRejected ? 'Verification Rejected — Re-upload Docs' : 'Pending Admin Verification'}
+            </button>
+          )}
         </div>
       </div>
 
       {/* ── Scrollable Body ── */}
       <div className="wh-body">
+
+        {isUnverified && (
+          <div
+            className="wh-verify-banner"
+            onClick={() => navigate('/worker/profile/docs')}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => e.key === 'Enter' && navigate('/worker/profile/docs')}
+          >
+            <div className="wh-verify-banner-icon">
+              {isRejected ? <XCircle size={18} /> : <AlertTriangle size={18} />}
+            </div>
+            <div style={{ flex: 1 }}>
+              <strong>
+                {isRejected
+                  ? 'Account Verification Rejected'
+                  : 'Waiting for Admin Verification'}
+              </strong>
+              <p>
+                {isRejected
+                  ? 'Please update and re-upload your documents so customers can find you.'
+                  : 'Your profile stays red and hidden from customers until an admin verifies you.'}
+              </p>
+            </div>
+            <ChevronRight size={18} color="#dc2626" />
+          </div>
+        )}
 
         {/* Floating Earnings Card */}
         <div className="wh-earnings-card">

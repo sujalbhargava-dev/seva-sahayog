@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { User, FileText, Settings, Loader2, ChevronDown, ChevronUp, LogOut, CheckCircle, Camera } from 'lucide-react';
+import { User, FileText, Settings, Loader2, ChevronDown, ChevronUp, LogOut, CheckCircle, Camera, AlertTriangle, XCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import apiClient from '../../api/client';
 import LanguagePicker from '../../components/LanguagePicker';
@@ -54,11 +54,13 @@ export default function WorkerProfile() {
   }, [user]);
 
   const isVerified = workerDetails?.verification_status === 'APPROVED';
+  const isUnverified = !isLoading && !isVerified;
+  const isRejected = workerDetails?.verification_status === 'REJECTED';
 
   return (
     <div className="ws-page">
       {/* Hero Header with Profile */}
-      <div className="ws-header" style={{paddingBottom:'64px'}}>
+      <div className={`ws-header${isUnverified ? ' ws-header-unverified' : ''}`} style={{paddingBottom:'64px'}}>
         <div className="ws-header-row" style={{marginBottom:'20px'}}>
           <button className="ws-back-btn" onClick={() => navigate(-1 as any)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -102,6 +104,29 @@ export default function WorkerProfile() {
       </div>
 
       <div className="ws-body">
+        {isUnverified && (
+          <div
+            className="ws-verify-banner"
+            onClick={() => navigate('/worker/profile/docs')}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => e.key === 'Enter' && navigate('/worker/profile/docs')}
+          >
+            <div style={{ color: '#dc2626', display: 'flex', flexShrink: 0 }}>
+              {isRejected ? <XCircle size={18} /> : <AlertTriangle size={18} />}
+            </div>
+            <div style={{ flex: 1 }}>
+              <strong>
+                {isRejected ? 'Verification Rejected' : 'Pending Admin Verification'}
+              </strong>
+              <p>
+                {isRejected
+                  ? 'Please re-upload your documents. Your profile will turn green once verified.'
+                  : 'Your profile stays red and hidden from customers until an admin approves you.'}
+              </p>
+            </div>
+          </div>
+        )}
         <div className="ws-card-sm">
           <button className="ws-row-item" onClick={() => navigate('/worker/profile/personal-info')}>
             <div className="ws-row-icon" style={{background:'#eff6ff'}}><User size={18} color="#2563eb"/></div>

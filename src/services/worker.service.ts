@@ -1,6 +1,6 @@
 import { supabase } from '../config/database';
 import { ApiError } from '../utils/ApiError';
-import { PLATFORM_DEFAULTS } from '../utils/constants';
+import { PLATFORM_DEFAULTS, VerificationStatus } from '../utils/constants';
 
 class WorkerService {
   /**
@@ -16,6 +16,8 @@ class WorkerService {
     const { data: workers, count, error } = await supabase
       .from('workers')
       .select('*', { count: 'exact' })
+      .eq('verification_status', VerificationStatus.APPROVED)
+      .eq('is_active', true)
       .order('rating', { ascending: false })
       .range(from, to);
 
