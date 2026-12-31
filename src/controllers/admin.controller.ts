@@ -112,6 +112,146 @@ export const updateUser = asyncHandler(async (req: Request, res: Response) => {
 });
 
 /**
+ * DELETE /api/admin/users/:id
+ * Permanently removes a user (customer, worker, or admin) and cleans up dependent records.
+ */
+export const deleteUser = asyncHandler(async (req: Request, res: Response) => {
+  const userId = req.params.id;
+  const requestedRole = typeof req.query.role === 'string' ? req.query.role.toLowerCase() : undefined;
+
+  if (userId === req.user!.userId) {
+    throw ApiError.badRequest('You cannot delete your own admin account');
+  }
+
+  // Determine which table owns this user ID
+  let role: 'customer' | 'worker' | 'admin' | null = null;
+  let table: 'customers' | 'workers' | 'admins' | null = null;
+  let userRecord: { id: string; name?: string; email?: string } | null = null;
+
+  const candidates: Array<{ role: 'customer' | 'worker' | 'admin'; table: 'customers' | 'workers' | 'admins' }> =
+    requestedRole === 'customer'
+      ? [{ role: 'customer', table: 'customers' }]
+      : requestedRole === 'worker'
+        ? [{ role: 'worker', table: 'workers' }]
+        : requestedRole === 'admin'
+          ? [{ role: 'admin', table: 'admins' }]
+          : [
+              { role: 'customer', table: 'customers' },
+              { role: 'worker', table: 'workers' },
+              { role: 'admin', table: 'admins' },
+            ];
+
+  for (const c of candidates) {
+    const { data } = await supabase
+      .from(c.table)
+      .select('id, name, email')
+      .eq('id', userId)
+      .maybeSingle();
+    if (data) {
+      role = c.role;
+      table = c.table;
+      userRecord = data;
+      break;
+    }
+  }
+
+  if (!role || !table || !userRecord) {
+    throw ApiError.notFound('User not found');
+  }
+
+  // Helper that ignores missing-table errors while surfacing real failures
+  const isRealDbError = (err: any): err is { message: string; code?: string } =>
+    Boolean(err && err.code !== '42P01' && err.code !== 'PGRST205');
+
+  const safeDelete = async (tbl: string, col: string, val: string | string[]) => {
+    const query = Array.isArray(val)
+      ? supabase.from(tbl).delete().in(col, val)
+      : supabase.from(tbl).delete().eq(col, val);
+    const { error } = await query;
+    if (isRealDbError(error)) {
+      throw new ApiError(500, `Failed to clean up ${tbl}: ${error.message}`);
+    }
+  };
+
+  if (role === 'customer' || role === 'worker') {
+    const fkCol = role === 'customer' ? 'customer_id' : 'worker_id';
+
+    // Find all bookings involving this user so dependent booking rows can be removed first
+    const { data: bookings, error: bookingsErr } = await supabase
+      .from('bookings')
+      .select('id')
+      .eq(fkCol, userId);
+
+    if (isRealDbError(bookingsErr)) {
+      throw new ApiError(500, `Failed to inspect bookings: ${bookingsErr.message}`);
+    }
+
+    const bookingIds = (bookings || []).map((b: any) => b.id);
+    if (bookingIds.length > 0) {
+      await safeDelete('reviews', 'booking_id', bookingIds);
+      await safeDelete('payments', 'booking_id', bookingIds);
+      await safeDelete('worker_earnings', 'booking_id', bookingIds);
+      await safeDelete('disputes', 'booking_id', bookingIds);
+    }
+
+    // Delete direct user-owned rows
+    await safeDelete('reviews', fkCol, userId);
+    await safeDelete('payments', fkCol, userId);
+    await safeDelete('notifications', fkCol, userId);
+    await safeDelete('ai_match_logs', fkCol, userId);
+    await safeDelete(
+      'disputes',
+      role === 'customer' ? 'raised_by_customer' : 'raised_by_worker',
+      userId
+    );
+
+    if (role === 'worker') {
+      await safeDelete('worker_earnings', 'worker_id', userId);
+      await safeDelete('skill_verifications', 'worker_id', userId);
+      await safeDelete('votes', 'worker_id', userId);
+
+      // Remove votes under any policies created by this worker, then those policies
+      const { data: policies, error: polErr } = await supabase
+        .from('policy_votes')
+        .select('id')
+        .eq('created_by', userId);
+
+      if (isRealDbError(polErr)) {
+        throw new ApiError(500, `Failed to inspect policy_votes: ${polErr.message}`);
+      }
+
+      const policyIds = (policies || []).map((p: any) => p.id);
+      if (policyIds.length > 0) {
+        await safeDelete('votes', 'policy_id', policyIds);
+        await safeDelete('policy_votes', 'id', policyIds);
+      }
+    }
+
+    if (bookingIds.length > 0) {
+      await safeDelete('bookings', 'id', bookingIds);
+    }
+  } else {
+    // Admin: clear review/resolution references rather than deleting history
+    await supabase.from('skill_verifications').update({ reviewed_by: null }).eq('reviewed_by', userId);
+    await supabase.from('disputes').update({ resolved_by: null }).eq('resolved_by', userId);
+  }
+
+  const { error: deleteErr } = await supabase.from(table).delete().eq('id', userId);
+  if (deleteErr) {
+    throw new ApiError(500, `Failed to delete ${role}: ${deleteErr.message}`);
+  }
+
+  res.json(
+    new ApiResponse(200, 'User removed from database', {
+      id: userRecord.id,
+      name: userRecord.name,
+      email: userRecord.email,
+      role: role.toUpperCase(),
+    })
+  );
+});
+
+/**
  * PATCH /api/admin/workers/verify/:id
  */
 export const verifyWorker = asyncHandler(async (req: Request, res: Response) => {

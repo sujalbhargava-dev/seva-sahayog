@@ -12,6 +12,7 @@ router.use(authenticate, authorize(Role.ADMIN));
 // User management
 router.get('/users', adminController.getUsers);
 router.patch('/users/:id', adminController.updateUser);
+router.delete('/users/:id', adminController.deleteUser);
 
 // Worker verification
 router.patch('/workers/verify/:id', adminController.verifyWorker);
